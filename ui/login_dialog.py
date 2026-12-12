@@ -1,9 +1,11 @@
 """扫码登录对话框：显示二维码、轮询状态、登录成功后回写 Cookie。"""
 
-from bilibili_api.login_v2 import QrCodeLoginEvents
 import customtkinter as ctk
 
-from login import EV_DONE, EV_ERROR, EV_QR, EV_STATE, QrLoginSession, STATE_TEXT
+from login import (
+    EV_DONE, EV_ERROR, EV_QR, EV_STATE, QrLoginSession, STATE_TEXT,
+    ST_DONE, ST_SCAN, ST_TIMEOUT, ST_WAIT,
+)
 
 from . import theme as T
 from .widgets import action_button, ghost_button
@@ -151,17 +153,17 @@ class QrLoginDialog(ctk.CTkToplevel):
             except Exception as e:
                 self.qr_label.configure(text=f"二维码显示失败\n{e}")
             self.refresh_btn.configure(state="normal")
-            self.status.configure(text=STATE_TEXT[QrCodeLoginEvents.SCAN], text_color=T.ACCENT)
+            self.status.configure(text=STATE_TEXT[ST_WAIT], text_color=T.ACCENT)
             self.detail.configure(text="二维码 3 分钟内有效，过期请点「刷新二维码」")
 
         elif kind == EV_STATE:
             state = event.get("state")
-            if state == QrCodeLoginEvents.SCAN:
+            if state == ST_WAIT:
                 self.status.configure(text=STATE_TEXT[state], text_color=T.ACCENT)
-            elif state == QrCodeLoginEvents.CONF:
+            elif state == ST_SCAN:
                 self.status.configure(text=STATE_TEXT[state], text_color=T.GREEN)
                 self.detail.configure(text="确认后本窗口会自动关闭")
-            elif state == QrCodeLoginEvents.TIMEOUT:
+            elif state == ST_TIMEOUT:
                 self.status.configure(text="二维码已过期", text_color=T.RED)
                 self.detail.configure(text="请点击「刷新二维码」重新获取")
                 self.refresh_btn.configure(state="normal")

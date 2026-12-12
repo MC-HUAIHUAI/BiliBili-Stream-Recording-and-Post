@@ -184,6 +184,25 @@ class BiliUploader:
         if not credential.sessdata or not credential.bili_jct:
             raise ValueError("缺少 Cookie（SESSDATA / bili_jct），无法上传。")
 
+        # Cookie 过期时先用 refresh_token 静默续期，避免每次都要重新扫码
+        try:
+            if not await credential.check_valid() and credential.ac_time_value:
+                self._log("[登录] Cookie 已过期，正在用 refresh_token 自动续期…")
+                await credential.refresh()
+                for key in ("sessdata", "bili_jct", "buvid3", "dedeuserid", "ac_time_value"):
+                    val = getattr(credential, key, "") or ""
+                    if val:
+                        cfg[key] = val
+                try:
+                    import config
+
+                    config.save_config(cfg)
+                except Exception:
+                    pass
+                self._log("[登录] Cookie 自动续期成功。")
+        except Exception as e:
+            self._log(f"[登录] 自动续期失败（继续尝试上传）: {e}")
+
         tags = [t.strip() for t in str(cfg.get("tags", "")).split(",") if t.strip()]
         if not tags:
             tags = ["录播"]

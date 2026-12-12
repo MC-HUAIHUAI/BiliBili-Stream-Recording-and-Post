@@ -14,6 +14,7 @@ from tkinter import filedialog
 import config
 from controller import Controller
 from logger import Logger
+from login import refresh_credential
 from uploader import check_login
 from version import VERSION
 
@@ -277,6 +278,18 @@ class App(ctk.CTk):
 
     def _load_account_async(self) -> None:
         name = check_login(self.cfg)
+        if not name:
+            # Cookie 失效时先用 refresh_token 静默续期，成功就不用再扫码
+            new = refresh_credential(self.cfg)
+            if new and new.get("sessdata"):
+                for k in ("sessdata", "bili_jct", "buvid3", "dedeuserid", "ac_time_value"):
+                    if new.get(k):
+                        self.cfg[k] = new[k]
+                config.save_config(self.cfg)
+                self.log("[登录] Cookie 已用 refresh_token 自动续期，无需重新扫码。")
+                name = check_login(self.cfg)
+            if not name:
+                self.log("[登录] Cookie 已失效且续期失败，请在设置里重新扫码登录。")
         self._post(lambda: self._apply_account(name))
 
     def _apply_account(self, name) -> None:

@@ -6,6 +6,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 import config
+from login import refresh_credential
 from uploader import check_login
 from version import VERSION
 
@@ -424,6 +425,15 @@ class SettingsWindow(ctk.CTkToplevel):
 
         def worker():
             uname = check_login(self.cfg)
+            if not uname:
+                new = refresh_credential(self.cfg)
+                if new and new.get("sessdata"):
+                    for k in ("sessdata", "bili_jct", "buvid3", "dedeuserid", "ac_time_value"):
+                        if new.get(k):
+                            self.cfg[k] = new[k]
+                    config.save_config(self.cfg)
+                    self.app.log("[登录] Cookie 已自动续期。")
+                    uname = check_login(self.cfg)
             if uname:
                 self.app.log(f"[登录] 校验成功，当前账号: {uname}")
             else:
