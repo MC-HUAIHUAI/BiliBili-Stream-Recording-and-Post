@@ -82,6 +82,29 @@ def _cookies_from_url(url: str) -> dict:
     return out
 
 
+def _cookie_value(jar, name: str) -> str:
+    """从 cookie jar 里取某个 cookie。
+
+    同名的 SESSDATA 可能同时存在于 .bilibili.com 和 passport.bilibili.com 两个域，
+    requests 的 jar.get(name) 遇到重复会抛 CookieConflictError，所以这里手动挑。
+    """
+    try:
+        items = [(getattr(c, "domain", "") or "", c.value or "") for c in jar if c.name == name]
+    except Exception:
+        return ""
+    if not items:
+        return ""
+    # 优先主域 .bilibili.com（passport.bilibili.com 上的同名 cookie 可能是中间态）
+    for want in (".bilibili.com", "bilibili.com"):
+        for domain, value in items:
+            if domain == want and value:
+                return value
+    for domain, value in items:
+        if "bilibili.com" in domain and value:
+            return value
+    return items[0][1]
+
+
 class QrLoginSession:
     """一次扫码登录会话，start() 后从 queue 读事件。"""
 
@@ -178,9 +201,9 @@ class QrLoginSession:
                 pass
 
         cred = {
-            "sessdata": session.cookies.get("SESSDATA") or "",
-            "bili_jct": session.cookies.get("bili_jct") or "",
-            "dedeuserid": session.cookies.get("DedeUserID") or "",
+            "sessdata": _cookie_value(session.cookies, "SESSDATA"),
+            "bili_jct": _cookie_value(session.cookies, "bili_jct"),
+            "dedeuserid": _cookie_value(session.cookies, "DedeUserID"),
             "ac_time_value": str(data.get("refresh_token") or ""),
             "buvid3": "",
         }

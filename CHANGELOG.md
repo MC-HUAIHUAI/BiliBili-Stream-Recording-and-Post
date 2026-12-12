@@ -4,6 +4,17 @@
 
 ---
 
+## v2.3.1（2026-12-12）
+
+### 修复
+
+- 修复扫码登录后报 ``There are multiple cookies with name, 'SESSDATA'``：
+  B 站同时在 ``.bilibili.com`` 和 ``passport.bilibili.com`` 下发了同名 Cookie，
+  requests 的 cookie jar 取重名项会抛异常；现在按域优先取主域的值
+- v2.3.0 的扫码登录在这处会直接失败，升级到本版本即可
+
+---
+
 ## v2.3.0（2026-12-12）
 
 ### 新增

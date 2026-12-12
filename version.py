@@ -1,4 +1,4 @@
 """版本信息（单独一个文件，打包脚本和界面都从这里读）。"""
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 APP_NAME = "BiliStreamRecorder"
