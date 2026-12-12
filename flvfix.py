@@ -40,6 +40,9 @@ class FlvNormalizer:
         self._offset = 0
         self._prev_ts = None
         self._first = True
+        # 缓存 AVC / AAC 序列头，供分段录制时给新文件补头
+        self.video_seq = None
+        self.audio_seq = None
 
     def new_connection(self) -> None:
         # 仅用于标记新连接；实际接续由时间戳跳变检测完成
@@ -95,6 +98,18 @@ class FlvNormalizer:
             self._write_tag(tag)
 
     def _write_tag(self, tag: bytes) -> None:
+        # 顺手缓存序列头（AVC: codec=7 且 AVCPacketType=0；AAC: 0xAF 且 AACPacketType=0）
+        tag_type = tag[0] & 0x1F
+        data_size = int.from_bytes(tag[1:4], "big")
+        if tag_type == 9 and data_size >= 2:
+            d = tag[11:13]
+            if len(d) == 2 and (d[0] & 0x0F) == 7 and d[1] == 0:
+                self.video_seq = bytes(tag[11:11 + data_size])
+        elif tag_type == 8 and data_size >= 2:
+            d = tag[11:13]
+            if len(d) == 2 and (d[0] >> 4) == 10 and d[1] == 0:
+                self.audio_seq = bytes(tag[11:11 + data_size])
+
         ts = _tag_ts(tag)
         if self._first:
             self._offset = -ts          # 第一段归零
@@ -116,6 +131,11 @@ class FlvNormalizer:
     def flush(self) -> None:
         # 结束时不完整的尾块直接丢弃
         self._buf.clear()
+
+    @property
+    def pending(self) -> int:
+        """缓冲区里还没写出完整标签的字节数（0 表示正好在标签边界上）。"""
+        return len(self._buf)
 
 
 def fix_file(path: str, out_path: str = None, log=None) -> str:

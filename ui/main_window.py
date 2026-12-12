@@ -312,17 +312,16 @@ class App(ctk.CTk):
         self._rec_start = None
 
     def _upload_last(self) -> None:
-        self.controller.upload_file(
-            self.controller.last_recording, title=self.controller.current_title
-        )
+        parts = self.controller.last_recordings or [self.controller.last_recording]
+        self.controller.upload_file(parts, title=self.controller.current_title)
 
     def _upload_file(self) -> None:
-        p = filedialog.askopenfilename(
-            title="选择要上传的视频",
+        paths = filedialog.askopenfilenames(
+            title="选择要上传的视频（可多选，多个文件会作为分P上传）",
             filetypes=[("视频文件", "*.flv *.mp4 *.ts *.mkv"), ("所有文件", "*.*")],
         )
-        if p:
-            self.controller.upload_file(p)
+        if paths:
+            self.controller.upload_file(list(paths))
 
     def _open_output_dir(self) -> None:
         path = str(self.cfg.get("output_dir", "")).strip() or self.controller.default_output_dir()

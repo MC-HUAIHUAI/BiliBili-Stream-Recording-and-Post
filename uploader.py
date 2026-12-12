@@ -110,15 +110,23 @@ class BiliUploader:
         self._uploader = None
         self.uploading = False
         self.result = None
+        self._page_total = 1
+        self._page_index = 0
 
-    def upload(self, file_path: str, title: str, cfg: dict) -> None:
+    def upload(self, file_path, title: str, cfg: dict) -> None:
+        """上传一个或多个文件；多个文件会作为同一个稿件的分P。"""
         if self.uploading:
             self._log("[提示] 已有上传任务进行中。")
+            return
+        paths = [file_path] if isinstance(file_path, str) else list(file_path or [])
+        paths = [p for p in paths if p and os.path.exists(p)]
+        if not paths:
+            self._log("[错误] 没有可上传的文件。")
             return
         self.uploading = True
         self.result = None
         self._thread = threading.Thread(
-            target=self._run, args=(file_path, title, cfg), daemon=True
+            target=self._run, args=(paths, title, cfg), daemon=True
         )
         self._thread.start()
 
@@ -154,10 +162,10 @@ class BiliUploader:
         generate_cover(title, out)
         return out
 
-    def _run(self, file_path, title, cfg) -> None:
+    def _run(self, paths, title, cfg) -> None:
         self._loop = asyncio.new_event_loop()
         try:
-            result = self._loop.run_until_complete(self._do_upload(file_path, title, cfg))
+            result = self._loop.run_until_complete(self._do_upload(paths, title, cfg))
             self.result = result
         except Exception as e:
             self._log(f"[错误] 上传失败: {e}")
@@ -169,7 +177,9 @@ class BiliUploader:
                 pass
             self.uploading = False
 
-    async def _do_upload(self, file_path: str, title: str, cfg: dict) -> dict:
+    async def _do_upload(self, paths, title: str, cfg: dict) -> dict:
+        if isinstance(paths, str):
+            paths = [paths]
         credential = make_credential(cfg)
         if not credential.sessdata or not credential.bili_jct:
             raise ValueError("缺少 Cookie（SESSDATA / bili_jct），无法上传。")
@@ -183,9 +193,18 @@ class BiliUploader:
 
         cover_path = self._prepare_cover(cfg, title)
 
-        page = video_uploader.VideoUploaderPage(
-            path=file_path, title=title, description=desc
-        )
+        # 多个文件 = 同一个稿件的多个分P
+        pages = []
+        for i, path in enumerate(paths, start=1):
+            page_title = title if len(paths) == 1 else f"P{i}"
+            pages.append(
+                video_uploader.VideoUploaderPage(
+                    path=path, title=page_title, description=desc
+                )
+            )
+        self._page_total = len(pages)
+        self._page_index = 0
+
         meta = video_uploader.VideoMeta(
             tid=TID_LIFE_DAILY,
             title=title,
@@ -196,7 +215,7 @@ class BiliUploader:
         )
 
         uploader = video_uploader.VideoUploader(
-            pages=[page], meta=meta, credential=credential
+            pages=pages, meta=meta, credential=credential
         )
         self._uploader = uploader
 
@@ -205,7 +224,13 @@ class BiliUploader:
         uploader.add_event_listener("PRE_PAGE_SUBMIT", self._on_pre_page_submit)
         uploader.add_event_listener("PRE_SUBMIT", self._on_pre_submit)
 
-        self._log(f"[上传] 开始上传: {os.path.basename(file_path)}")
+        if len(paths) > 1:
+            self._log(f"[上传] 共 {len(paths)} 个分P，将作为同一个稿件上传:")
+            for i, p in enumerate(paths, start=1):
+                size_mb = os.path.getsize(p) / 1024 / 1024
+                self._log(f"[上传]   P{i}: {os.path.basename(p)}（{size_mb:.0f} MB）")
+        else:
+            self._log(f"[上传] 开始上传: {os.path.basename(paths[0])}")
         self._log(f"[上传] 标题: {title}")
         self._log(f"[上传] 标签: {', '.join(tags)}")
 
@@ -230,7 +255,13 @@ class BiliUploader:
             self._log(f"[上传] 进度 {pct:.1f}% ({num}/{total})")
 
     def _on_pre_page_submit(self, data) -> None:
-        self._log("[上传] 分块上传完成，正在合并…")
+        self._page_index += 1
+        if self._page_total > 1:
+            self._log(
+                f"[上传] 第 {self._page_index}/{self._page_total} 个分P 上传完成，正在合并…"
+            )
+        else:
+            self._log("[上传] 分块上传完成，正在合并…")
 
     def _on_pre_submit(self, data) -> None:
         self._log("[上传] 正在提交稿件…")

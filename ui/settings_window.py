@@ -90,6 +90,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self.autostart_var = ctk.BooleanVar(value=bool(cfg.get("autostart")))
         self.log_var = ctk.BooleanVar(value=bool(cfg.get("log_enabled", True)))
         self.tray_var = ctk.BooleanVar(value=bool(cfg.get("minimize_to_tray", True)))
+        self.split_var = ctk.BooleanVar(value=bool(cfg.get("split_enabled", True)))
+        self.split_hours_var = ctk.StringVar(value=str(cfg.get("split_hours", 9)))
 
     # ---------------- 构建 ----------------
     def _bring_to_front(self) -> None:
@@ -337,6 +339,25 @@ class SettingsWindow(ctk.CTkToplevel):
             "点窗口右上角关闭不退出程序，缩到系统托盘继续录制 / 蹲播；右键托盘图标可退出",
             self.tray_var,
         )
+        switch_row(
+            body3,
+            "长时间录制自动分段",
+            "超过设定时长自动切新文件，投稿时作为分P上传；填 9 小时即可避开 B 站 10 小时上限",
+            self.split_var,
+        )
+        row = ctk.CTkFrame(body3, fg_color="transparent")
+        row.pack(fill="x", padx=18, pady=(0, 8))
+        ctk.CTkLabel(
+            row, text="每段时长", width=92, anchor="w",
+            font=T.font(12), text_color=T.TEXT_DIM,
+        ).pack(side="left")
+        ctk.CTkEntry(
+            row, textvariable=self.split_hours_var, width=70, height=34,
+            fg_color=T.BG, border_color=T.BORDER, text_color=T.TEXT, corner_radius=8,
+        ).pack(side="left")
+        ctk.CTkLabel(
+            row, text=" 小时（B 站单稿件限 10 小时，建议填 9）", font=T.font(11), text_color=T.MUTED
+        ).pack(side="left")
 
     def _page_about(self) -> None:
         page = self._new_page("about")
@@ -445,6 +466,10 @@ class SettingsWindow(ctk.CTkToplevel):
             interval = int(self.interval_var.get())
         except (TypeError, ValueError):
             interval = 5
+        try:
+            split_hours = float(self.split_hours_var.get())
+        except (TypeError, ValueError):
+            split_hours = 9.0
 
         old = dict(self.cfg)
         self.cfg.update({
@@ -472,6 +497,8 @@ class SettingsWindow(ctk.CTkToplevel):
             "autostart": bool(self.autostart_var.get()),
             "log_enabled": bool(self.log_var.get()),
             "minimize_to_tray": bool(self.tray_var.get()),
+            "split_enabled": bool(self.split_var.get()),
+            "split_hours": max(0.5, split_hours),
         })
         config.save_config(self.cfg)
 
@@ -551,6 +578,10 @@ class SettingsWindow(ctk.CTkToplevel):
             changes.append("日志记录=" + onoff(self.cfg["log_enabled"]))
         if bool(old.get("minimize_to_tray", True)) != self.cfg["minimize_to_tray"]:
             changes.append("关闭缩托盘=" + onoff(self.cfg["minimize_to_tray"]))
+        if bool(old.get("split_enabled", True)) != self.cfg["split_enabled"]:
+            changes.append("自动分段=" + onoff(self.cfg["split_enabled"]))
+        if float(old.get("split_hours", 4) or 4) != self.cfg["split_hours"]:
+            changes.append(f"分段时长={self.cfg['split_hours']}小时")
         if changes:
             self.app.log("[设置] 变更：" + "；".join(changes))
 

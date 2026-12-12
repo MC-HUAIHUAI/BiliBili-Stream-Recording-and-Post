@@ -21,6 +21,7 @@ class Controller:
         self.recording = False
         self.recording_source = None
         self.last_recording = None
+        self.last_recordings = []
         self.current_title = None
 
     @property
@@ -109,11 +110,18 @@ class Controller:
         self.current_title = title
         self.recording_source = source
         self.recording = True
+        split_hours = 0.0
+        if bool(self.cfg.get("split_enabled", True)):
+            try:
+                split_hours = float(self.cfg.get("split_hours", 9) or 9)
+            except (TypeError, ValueError):
+                split_hours = 4.0
         self.recorder.start(
             room,
             path,
             self.cfg.get("sessdata", ""),
             self.cfg.get("buvid3", ""),
+            split_hours=split_hours,
             on_finish=self._on_recording_finished,
         )
         return True
@@ -126,15 +134,17 @@ class Controller:
     def _on_recording_finished(self) -> None:
         self.recording = False
         self.recording_source = None
-        path = self.last_recording
-        if (
-            bool(self.cfg.get("auto_upload"))
-            and path
-            and os.path.exists(path)
-            and os.path.getsize(path) > 0
-        ):
-            self.log("[自动] 录制完成，开始自动上传。")
-            self.upload_file(path, title=self.current_title)
+        # 分段录制时 parts 里可能有多个文件
+        parts = [p for p in (self.recorder.parts or []) if p and os.path.exists(p) and os.path.getsize(p) > 0]
+        if not parts and self.last_recording and os.path.exists(self.last_recording):
+            parts = [self.last_recording]
+        self.last_recordings = parts
+        if parts and bool(self.cfg.get("auto_upload")):
+            if len(parts) > 1:
+                self.log(f"[自动] 录制完成（{len(parts)} 段），将作为分P自动投稿。")
+            else:
+                self.log("[自动] 录制完成，开始自动上传。")
+            self.upload_file(parts, title=self.current_title)
         self.cleanup_old_recordings()
 
     def cleanup_old_recordings(self) -> None:
@@ -146,17 +156,22 @@ class Controller:
         if removed:
             self.log(f"[清理] 本次共清理 {removed} 个过期录播文件。")
 
-    def upload_file(self, path: str, title: str = None) -> None:
+    def upload_file(self, path, title: str = None) -> None:
         if self.uploader.uploading:
             self.log("[提示] 已有上传任务进行中。")
             return
-        if not path or not os.path.exists(path):
+        paths = [path] if isinstance(path, str) else [p for p in (path or []) if p]
+        paths = [p for p in paths if p and os.path.exists(p)]
+        if not paths:
             self.log("[错误] 文件不存在，无法上传。")
             return
         if not title:
-            title = self._title_for_file(path)
-        self.log(f"[上传] 准备上传: {path}")
-        self.uploader.upload(path, title, self.cfg)
+            title = self._title_for_file(paths[0])
+        if len(paths) > 1:
+            self.log(f"[上传] 准备上传 {len(paths)} 个分P，标题: {title}")
+        else:
+            self.log(f"[上传] 准备上传: {paths[0]}")
+        self.uploader.upload(paths, title, self.cfg)
 
     def _title_for_file(self, path: str) -> str:
         name = str(self.cfg.get("streamer_name", "")).strip() or "主播"

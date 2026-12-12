@@ -72,6 +72,8 @@ DEFAULT_CONFIG = {
     "autostart": False,
     "log_enabled": True,
     "minimize_to_tray": True,
+    "split_enabled": True,
+    "split_hours": 9.0,
 }
 
 
