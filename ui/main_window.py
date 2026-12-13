@@ -91,6 +91,7 @@ class App(ctk.CTk):
         self._build_actions_card(left)
         self._build_account_card(left)
         self._build_log_card()
+        self._build_progress_strip()
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, fg_color="transparent", height=64)
@@ -221,6 +222,41 @@ class App(ctk.CTk):
         )
         self.log_text.pack(fill="both", expand=True, padx=14, pady=(10, 14))
         self.log_text.configure(state="disabled")
+
+    def _build_progress_strip(self) -> None:
+        """底部进度条：显示切分 / 上传等耗时任务的真实进度。默认隐藏。"""
+        self.progress_frame = ctk.CTkFrame(self, fg_color=T.CARD, corner_radius=10)
+        self.progress_bar = ctk.CTkProgressBar(
+            self.progress_frame, width=560, height=10,
+            fg_color=T.BG, progress_color=T.ACCENT, corner_radius=5,
+        )
+        self.progress_bar.pack(side="left", padx=(14, 12), pady=14)
+        self.progress_bar.set(0)
+        self.progress_lbl = ctk.CTkLabel(
+            self.progress_frame, text="", font=T.font(12), text_color=T.TEXT_DIM,
+            anchor="w", width=200,
+        )
+        self.progress_lbl.pack(side="left")
+
+    def show_progress(self, title: str = "处理中") -> None:
+        self.progress_bar.set(0)
+        self.progress_lbl.configure(text=f"{title}  0.0%")
+        self.progress_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=16, pady=(0, 10))
+
+    def set_progress(self, fraction: float, title: str = "") -> None:
+        fraction = max(0.0, min(1.0, float(fraction)))
+        self.progress_bar.set(fraction)
+        if title:
+            self.progress_lbl.configure(text=f"{title}  {fraction * 100:.1f}%")
+        else:
+            try:
+                base = self.progress_lbl.cget("text").split("  ")[0]
+            except Exception:
+                base = "处理中"
+            self.progress_lbl.configure(text=f"{base}  {fraction * 100:.1f}%")
+
+    def hide_progress(self) -> None:
+        self.progress_frame.grid_remove()
 
     # ==================== 状态刷新 ====================
     def _post(self, fn) -> None:

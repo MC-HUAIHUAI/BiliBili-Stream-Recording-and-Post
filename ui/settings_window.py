@@ -1,11 +1,13 @@
 """设置窗口：左侧分类导航 + 右侧分页表单。"""
 
+import os
 import threading
-from tkinter import filedialog
+from tkinter import filedialog, simpledialog
 
 import customtkinter as ctk
 
 import config
+import flvsplit
 from login import refresh_credential
 from uploader import check_login
 from version import VERSION
@@ -360,6 +362,16 @@ class SettingsWindow(ctk.CTkToplevel):
             row, text=" 小时（B 站单稿件限 10 小时，建议填 9）", font=T.font(11), text_color=T.MUTED
         ).pack(side="left")
 
+        # 手动切分：把已经录好的超长文件拆成多段（纯 Python，不需要 ffmpeg）
+        row2 = ctk.CTkFrame(body3, fg_color="transparent")
+        row2.pack(fill="x", padx=18, pady=(0, 6))
+        ghost_button(row2, "✂ 切分已有录像…", self._split_existing, width=160, height=34, size=12).pack(side="left")
+        ctk.CTkLabel(
+            row2,
+            text="  选一个 FLV，按上面设置的时长切成多段，输出到同目录",
+            font=T.font(11), text_color=T.MUTED,
+        ).pack(side="left")
+
     def _page_about(self) -> None:
         page = self._new_page("about")
         body = self._section(page, "关于", f"B站直播录播 + 自动投稿  v{VERSION}")
@@ -418,6 +430,52 @@ class SettingsWindow(ctk.CTkToplevel):
             self.cover_entry.configure(state=state)
         except Exception:
             pass
+
+    def _split_existing(self) -> None:
+        """把已经录好的超长 FLV 按设定时长切成多段。"""
+        path = filedialog.askopenfilename(
+            title="选择要切分的 FLV 录像",
+            filetypes=[("FLV 录像", "*.flv"), ("所有文件", "*.*")],
+            parent=self,
+        )
+        if not path:
+            return
+        try:
+            default_hours = float(self.split_hours_var.get())
+        except (TypeError, ValueError):
+            default_hours = 9.0
+        hours = simpledialog.askfloat(
+            "切分时长",
+            "每段几小时？（B 站单稿件限 10 小时，建议 9）",
+            initialvalue=default_hours,
+            minvalue=0.5,
+            maxvalue=9.5,
+            parent=self,
+        )
+        if not hours:
+            return
+
+        self.app.log(f"[切分] 开始处理 {os.path.basename(path)}，每段 {hours:g} 小时…")
+        self.app._post(lambda: self.app.show_progress("切分录像"))
+
+        def worker():
+            def on_progress(done, total):
+                frac = done / total if total else 0.0
+                self.app._post(lambda f=frac: self.app.set_progress(f))
+
+            try:
+                parts = flvsplit.split_file(path, hours, log=self.app.log, progress=on_progress)
+                self.app._post(lambda: self.app.hide_progress())
+                self.app.log(f"[切分] 完成，共 {len(parts)} 段：")
+                for i, p in enumerate(parts, start=1):
+                    size_gb = os.path.getsize(p) / 1024 ** 3
+                    self.app.log(f"[切分]   P{i}: {os.path.basename(p)}（{size_gb:.2f} GB）")
+                self.app.log("[切分] 可在主界面「上传本地文件」里多选这些分段，按分P 投稿。")
+            except Exception as e:
+                self.app._post(lambda: self.app.hide_progress())
+                self.app.log(f"[切分] 失败: {e}")
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _test_login(self) -> None:
         self.collect_and_apply(silent=True)

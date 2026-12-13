@@ -217,7 +217,7 @@ python -m venv venv
 ├── config.py           # 配置读写（跨平台路径）
 ├── autostart.py        # 开机自启动（Windows 注册表 / Linux .desktop）
 ├── flvfix.py           # FLV 时间戳归一化 / 已录文件修复
-├── flvsplit.py         # 超长 FLV 按关键帧切段（纯 Python，供手动拆分旧录播）
+├── flvsplit.py         # 超长 FLV 按关键帧切段（纯 Python；设置里有「切分已有录像」入口）
 ├── utils.py            # 标题 / 文件名 / 磁盘空间等工具
 ├── requirements.txt
 ├── USAGE.md            # 使用教程

@@ -64,11 +64,12 @@ def _is_audio_seq_header(tag_type: int, data: bytes) -> bool:
 
 
 class FlvSplitter:
-    def __init__(self, src: str, segment_seconds: float = 4 * 3600, out_dir: str = None, log=None):
+    def __init__(self, src: str, segment_seconds: float = 4 * 3600, out_dir: str = None, log=None, progress=None):
         self.src = src
         self.segment_ms = int(segment_seconds * 1000)
         self.out_dir = out_dir or os.path.dirname(os.path.abspath(src))
         self.log = log or (lambda m: None)
+        self.progress = progress or (lambda done, total: None)
         self.parts = []
 
         self._out = None
@@ -146,6 +147,7 @@ class FlvSplitter:
         pending_split = False
         tags = 0
         done = 0
+        last_pct = -1
 
         with open(self.src, "rb") as f:
             header = _read_exact(f, 9)
@@ -169,6 +171,13 @@ class FlvSplitter:
                 ts = _tag_ts(hdr)
                 done += TAG_HEADER + data_size + PREV_SIZE
                 tags += 1
+
+                # 真实进度：已处理字节 / 文件大小，整数百分比变化时回调
+                if size > 0:
+                    pct = int(done * 100 / size)
+                    if pct != last_pct:
+                        last_pct = pct
+                        self.progress(done, size)
 
                 # 缓存序列头 / 元数据，供后续分段使用
                 if _is_video_seq_header(tag_type, data):
@@ -219,12 +228,14 @@ class FlvSplitter:
                     self.log(f"[分段] 进度 {pct:.1f}%（当前第 {part_index} 段）")
 
         self._close_part()
+        if size > 0:
+            self.progress(size, size)  # 收尾补一个 100%
         self.log(f"[分段] 完成：共 {len(self.parts)} 段")
         return self.parts
 
 
-def split_file(path: str, hours: float = 4.0, out_dir: str = None, log=None) -> list:
-    splitter = FlvSplitter(path, segment_seconds=hours * 3600, out_dir=out_dir, log=log)
+def split_file(path: str, hours: float = 4.0, out_dir: str = None, log=None, progress=None) -> list:
+    splitter = FlvSplitter(path, segment_seconds=hours * 3600, out_dir=out_dir, log=log, progress=progress)
     return splitter.run()
 
 
