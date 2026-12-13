@@ -74,6 +74,7 @@ DEFAULT_CONFIG = {
     "minimize_to_tray": True,
     "split_enabled": True,
     "split_hours": 9.0,
+    "check_updates": True,
 }
 
 

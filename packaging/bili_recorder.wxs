@@ -24,7 +24,8 @@
   <?define Win64Attr = "no" ?>
 <?endif?>
 
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
   <Product Id="*"
            Name="B站直播录播+自动投稿"
            Language="2052"
@@ -39,6 +40,29 @@
              Platform="$(var.Platform)"
              Description="B站直播录播 + 自动投稿工具（按用户安装，无需管理员）"
              Manufacturer="BiliStreamRecorder" />
+    <!-- 热更新：安装/卸载时结束正在运行的旧版程序（util:CloseApplication 必须紧跟 Package 之后） -->
+    <util:CloseApplication Id="CloseRunningApp"
+                           Target="BiliStreamRecorder.exe"
+                           CloseMessage="no"
+                           EndSessionMessage="no"
+                           RebootPrompt="no" />
+    <!-- 按用户安装时 util:CloseApplication 不生效，补一个自定义动作直接 taskkill -->
+    <CustomAction Id="KillRunningApp"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="cmd.exe /c taskkill /f /im BiliStreamRecorder.exe /im BiliStreamRecorder-x64.exe /im BiliStreamRecorder-x86.exe"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="ignore" />
+    <!-- 程序运行时会写 log\ 目录，MSI 不认识这些文件，卸载最后把它连目录删掉 -->
+    <CustomAction Id="RemoveLogDir"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="cmd.exe /c rmdir /s /q log"
+                  Execute="deferred"
+                  Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="KillRunningApp" After="InstallValidate" />
+      <Custom Action="RemoveLogDir" Before="RemoveFiles" />
+    </InstallExecuteSequence>
 
     <MajorUpgrade DowngradeErrorMessage="已安装更高版本。" Schedule="afterInstallInitialize" />
 

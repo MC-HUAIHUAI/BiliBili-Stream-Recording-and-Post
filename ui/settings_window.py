@@ -8,6 +8,7 @@ import customtkinter as ctk
 
 import config
 import flvsplit
+import updater
 from login import refresh_credential
 from uploader import check_login
 from version import VERSION
@@ -95,6 +96,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self.tray_var = ctk.BooleanVar(value=bool(cfg.get("minimize_to_tray", True)))
         self.split_var = ctk.BooleanVar(value=bool(cfg.get("split_enabled", True)))
         self.split_hours_var = ctk.StringVar(value=str(cfg.get("split_hours", 9)))
+        self.checkup_var = ctk.BooleanVar(value=bool(cfg.get("check_updates", True)))
 
     # ---------------- 构建 ----------------
     def _bring_to_front(self) -> None:
@@ -371,6 +373,12 @@ class SettingsWindow(ctk.CTkToplevel):
             text="  选一个 FLV，按上面设置的时长切成多段，输出到同目录",
             font=T.font(11), text_color=T.MUTED,
         ).pack(side="left")
+        switch_row(
+            body3,
+            "启动时检查更新",
+            "有新版本时日志与托盘气泡提醒，详情在「关于」页",
+            self.checkup_var,
+        )
 
     def _page_about(self) -> None:
         page = self._new_page("about")
@@ -387,11 +395,59 @@ class SettingsWindow(ctk.CTkToplevel):
         action_button(
             body, "❤ 打开作者主页", self.app._open_author,
             color=T.PINK, hover=T.PINK_HOVER, width=160, height=38, size=12,
-        ).pack(anchor="w", padx=18)
+        ).pack(anchor="w", padx=18, pady=(0, 12))
+
+        # 检查更新
+        up_row = ctk.CTkFrame(body, fg_color="transparent")
+        up_row.pack(fill="x", padx=18, pady=(0, 6))
+        ghost_button(up_row, "检查更新", self._check_update, width=110, height=34, size=12).pack(side="left")
+        self.update_lbl = ctk.CTkLabel(
+            up_row, text="", font=T.font(12), text_color=T.MUTED, anchor="w"
+        )
+        self.update_lbl.pack(side="left", padx=(10, 0))
+        self.open_update_btn = action_button(
+            up_row, "打开下载页", self._open_update_page, width=120, height=34, size=12
+        )
+        self._update_url = ""
+        # 默认隐藏，发现新版本时显示
+
         form_hint(
             body,
             f"配置文件：{config.CONFIG_PATH}\n日志目录：{self.app.log.log_dir}",
         )
+
+    # ---------------- 检查更新 ----------------
+    def _check_update(self) -> None:
+        self.update_lbl.configure(text="正在检查…", text_color=T.MUTED)
+
+        def worker():
+            info = updater.check_latest()
+            self.app._post(lambda: self._apply_update_info(info))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_update_info(self, info: dict) -> None:
+        if not info or not info.get("tag"):
+            self.update_lbl.configure(text="检查失败（网络不通？），稍后再试。", text_color=T.RED)
+            return
+        if updater.is_newer(VERSION, info["tag"]):
+            self.update_lbl.configure(
+                text=f"发现新版本 {info['tag']}（当前 v{VERSION}）", text_color=T.GREEN
+            )
+            self._update_url = info.get("url") or ""
+            if self._update_url and not self.open_update_btn.winfo_ismapped():
+                self.open_update_btn.pack(side="left", padx=(8, 0))
+        else:
+            self.update_lbl.configure(text=f"已是最新版本（v{VERSION}）", text_color=T.TEXT_DIM)
+
+    def _open_update_page(self) -> None:
+        import webbrowser
+
+        if self._update_url:
+            try:
+                webbrowser.open(self._update_url)
+            except Exception as e:
+                self.app.log(f"[更新] 打开下载页失败: {e}")
 
     # ---------------- 交互 ----------------
     def _select(self, key: str) -> None:
@@ -567,6 +623,7 @@ class SettingsWindow(ctk.CTkToplevel):
             "minimize_to_tray": bool(self.tray_var.get()),
             "split_enabled": bool(self.split_var.get()),
             "split_hours": max(0.5, split_hours),
+            "check_updates": bool(self.checkup_var.get()),
         })
         config.save_config(self.cfg)
 
@@ -650,6 +707,8 @@ class SettingsWindow(ctk.CTkToplevel):
             changes.append("自动分段=" + onoff(self.cfg["split_enabled"]))
         if float(old.get("split_hours", 4) or 4) != self.cfg["split_hours"]:
             changes.append(f"分段时长={self.cfg['split_hours']}小时")
+        if bool(old.get("check_updates", True)) != self.cfg["check_updates"]:
+            changes.append("检查更新=" + onoff(self.cfg["check_updates"]))
         if changes:
             self.app.log("[设置] 变更：" + "；".join(changes))
 

@@ -43,6 +43,9 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+; 热更新：靠互斥锁检测旧程序在不在运行（app.py 启动时创建同名互斥锁）
+AppMutex=BiliStreamRecorderAppMutex
+CloseApplications=no
 #if Arch == "x64"
 ArchitecturesAllowed=x64
 #endif
@@ -54,7 +57,7 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\dist\{#MyAppExeSrc}"; DestDir: "{app}"; DestName: "{#MyAppInstalledExe}"; Flags: ignoreversion
+Source: "..\dist\{#MyAppExeSrc}"; DestDir: "{app}"; DestName: "{#MyAppInstalledExe}"; Flags: ignoreversion restartreplace
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppInstalledExe}"
@@ -63,3 +66,27 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppInstalledExe}"; Task
 
 [Run]
 Filename: "{app}\{#MyAppInstalledExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// 热更新：安装前结束可能残留的旧版进程（覆盖 2.5.0 之前没有互斥锁的旧版本）。
+// 注意：本程序点关闭默认缩到托盘，普通关闭信号杀不掉，必须 taskkill /f。
+function InitializeSetup(): Boolean;
+var
+  Attempt: Integer;
+  ResultCode: Integer;
+begin
+  Result := True;
+  for Attempt := 1 to 5 do
+  begin
+    // 没有匹配进程时 taskkill 直接返回 128，无害
+    Exec(ExpandConstant('{cmd}'),
+         '/c taskkill /f /im BiliStreamRecorder.exe /im BiliStreamRecorder-x64.exe /im BiliStreamRecorder-x86.exe',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(400);
+    if not CheckForMutexes('BiliStreamRecorderAppMutex') then
+      Exit;
+  end;
+
+  MsgBox('旧版程序仍在运行且无法自动结束，请手动退出后重试。', mbError, MB_OK);
+  Result := False;
+end;

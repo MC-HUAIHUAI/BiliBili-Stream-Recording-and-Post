@@ -12,6 +12,7 @@ import customtkinter as ctk
 from tkinter import filedialog
 
 import config
+import updater
 from controller import Controller
 from logger import Logger
 from login import refresh_credential
@@ -77,6 +78,8 @@ class App(ctk.CTk):
         self.after(300, self._poll_status)
         threading.Thread(target=self.controller.cleanup_old_recordings, daemon=True).start()
         threading.Thread(target=self._load_account_async, daemon=True).start()
+        self._update_info = None
+        threading.Thread(target=self._check_updates_async, daemon=True).start()
 
     # ==================== 构建界面 ====================
     def _build_widgets(self) -> None:
@@ -336,6 +339,20 @@ class App(ctk.CTk):
             self.account_lbl.configure(text="Cookie 已填写，但校验未通过", text_color=T.RED)
         else:
             self.account_lbl.configure(text="未登录（点击「扫码登录」获取权限）", text_color=T.MUTED)
+
+    # ---------------- 检查更新 ----------------
+    def _check_updates_async(self) -> None:
+        if not bool(self.cfg.get("check_updates", True)):
+            return
+        info = updater.check_latest()
+        if info.get("tag") and updater.is_newer(VERSION, info["tag"]):
+            self._post(lambda: self._on_update_found(info))
+
+    def _on_update_found(self, info: dict) -> None:
+        self._update_info = info
+        self.log(f"[更新] 发现新版本 {info['tag']}（当前 v{VERSION}），前往「设置 → 关于」查看下载。")
+        if self.tray is not None and self.tray.running:
+            self.tray.notify(f"发现新版本 {info['tag']}，设置 → 关于 里可打开下载页", "发现新版本")
 
     def _test_login(self) -> None:
         self.log("[登录] 正在校验 Cookie…")

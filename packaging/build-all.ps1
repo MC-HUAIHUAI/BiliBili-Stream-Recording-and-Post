@@ -60,8 +60,8 @@ function Build-Wix([string]$Arch) {
     # 否则 light 会跑到仓库上一级找 exe，报 LGHT0103: cannot find the file。
     Push-Location $Packaging
     try {
-        & $candle "-dArch=$Arch" "-dMyVersion=$Version" (Join-Path $Packaging "bili_recorder.wxs") -o "$obj\" | Out-Null
-        & $light "$obj\bili_recorder.wixobj" -o "$Root\dist\BiliStreamRecorder-Setup-$Version-$Arch.msi" | Out-Null
+        & $candle "-dArch=$Arch" "-dMyVersion=$Version" -ext WixUtilExtension (Join-Path $Packaging "bili_recorder.wxs") -o "$obj\" | Out-Null
+        & $light -ext WixUtilExtension "$obj\bili_recorder.wixobj" -o "$Root\dist\BiliStreamRecorder-Setup-$Version-$Arch.msi" | Out-Null
     }
     finally {
         Pop-Location
